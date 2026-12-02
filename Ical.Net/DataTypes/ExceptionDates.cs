@@ -4,6 +4,7 @@
 //
 
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Ical.Net.DataTypes;
 
@@ -29,6 +30,47 @@ public class ExceptionDates : PeriodListWrapperBase
 
         var dtPeriod = new Period(dt);
         periodList.Add(dtPeriod);
+
+        return this;
+    }
+
+    /// <summary>
+    /// Adds a date as its own EXDATE content line, if it doesn't already exist.
+    /// Readers that only look at the first value of a content line then still see every exception.
+    /// </summary>
+    public ExceptionDates AddAsOwnLine(CalDateTime dt)
+    {
+        if (Contains(dt))
+        {
+            return this;
+        }
+
+        var periodList = new PeriodList();
+        periodList.Add(new Period(dt));
+        ListOfPeriodList.Add(periodList);
+
+        return this;
+    }
+
+    /// <summary>
+    /// Adds each date as its own EXDATE content line, skipping dates that already exist. Runs in linear time,
+    /// unlike calling <see cref="AddAsOwnLine"/> per date.
+    /// </summary>
+    public ExceptionDates AddRangeAsOwnLines(IEnumerable<CalDateTime> dates)
+    {
+        var existing = new HashSet<Period>(ListOfPeriodList.SelectMany(periodList => periodList));
+        foreach (var dt in dates)
+        {
+            var period = new Period(dt);
+            if (!existing.Add(period))
+            {
+                continue;
+            }
+
+            var periodList = new PeriodList();
+            periodList.Add(period);
+            ListOfPeriodList.Add(periodList);
+        }
 
         return this;
     }
