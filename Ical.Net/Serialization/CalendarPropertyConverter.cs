@@ -4,6 +4,7 @@
 //
 
 using System;
+using System.Linq;
 using System.Collections;
 using System.Runtime.Serialization;
 using Ical.Net.DataTypes;
@@ -26,7 +27,11 @@ public abstract class CalendarPropertyConverter
 
     internal abstract void WriteObjectParameters(CalendarWriter writer, ICalendarParameterCollectionContainer container);
 
-    internal CalendarProperty ReadProperty(
+    /// <returns>
+    /// The property, or <see langword="null"/> when its value cannot be read and
+    /// <see cref="CalendarSerializerOptions.StrictParsing"/> is off.
+    /// </returns>
+    internal CalendarProperty? ReadProperty(
         CalendarReader reader,
         string name,
         CalendarSerializerOptions options)
@@ -39,12 +44,25 @@ public abstract class CalendarPropertyConverter
         {
             reader.ReadNextValueAsBase64();
         }
+        else if (string.Equals(property.Parameters.Get("ENCODING"), "QUOTED-PRINTABLE", StringComparison.OrdinalIgnoreCase))
+        {
+            // Not an RFC 5545 encoding, but vCalendar 1.0 style producers still send it.
+            // The value is decoded here and written back unencoded, so the parameter no longer applies.
+            reader.DecodeQuotedPrintableValue();
+            property.Parameters.Remove("ENCODING");
+        }
 
         object? propertyValue;
 
         try
         {
             propertyValue = ReadObject(reader, property.Parameters);
+        }
+        catch (Exception) when (!options.StrictParsing)
+        {
+            // One unreadable value, such as a malformed date or an organizer that is not a URI,
+            // drops that property rather than the whole calendar.
+            return null;
         }
         catch (Exception ex) when (ex is not SerializationException)
         {
@@ -110,6 +128,12 @@ public abstract class CalendarPropertyConverter
 
     internal void WriteProperty(CalendarWriter writer, ICalendarProperty property)
     {
+        // A property whose values are all missing or empty lists has no content line: "NAME" alone cannot be read back.
+        if (property.Values.All(IsEmptyValue))
+        {
+            return;
+        }
+
         if (IsListValue)
         {
             // Write comma-separated list of values
@@ -120,7 +144,7 @@ public abstract class CalendarPropertyConverter
             // Write multiple values as separate properties
             foreach (var singleValue in property.Values)
             {
-                if (singleValue is not null)
+                if (singleValue is not null && !IsEmptyValue(singleValue))
                 {
                     WritePropertyLine(writer, property, singleValue);
                 }
@@ -132,6 +156,9 @@ public abstract class CalendarPropertyConverter
             WritePropertyLine(writer, property, propertyValue);
         }
     }
+
+    private static bool IsEmptyValue(object? value)
+        => value is null || (value is not string && value is IEnumerable items && !items.Cast<object>().Any());
 
     private void WritePropertyLine(
         CalendarWriter writer,
