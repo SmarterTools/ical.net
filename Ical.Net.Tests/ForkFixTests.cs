@@ -381,6 +381,32 @@ internal class ForkFixTests
         Assert.That(cal.Events.Single().Uid, Is.EqualTo("case"));
     }
 
+    [TestCase(1, 0)]
+    [TestCase(2, 1)]
+    public void ExceptionDates_RemoveLeavesNoEmptyLine(int added, int expectedLines)
+    {
+        var cal = Load(WrapInEvent("DTSTART:20240101T090000Z\r\nDURATION:PT1H\r\nRRULE:FREQ=DAILY;COUNT=5\r\n"));
+        var exceptions = cal.Events[0].ExceptionDates;
+
+        for (var day = 2; day < 2 + added; day++)
+        {
+            exceptions.AddAsOwnLine(new CalDateTime(2024, 1, day, 9, 0, 0, "UTC"));
+        }
+
+        exceptions.Remove(new CalDateTime(2024, 1, 2, 9, 0, 0, "UTC"));
+
+        var exDateLines = CalendarSerializer.Serialize(cal)
+            .Split(["\r\n"], StringSplitOptions.None)
+            .Where(l => l.StartsWith("EXDATE", StringComparison.Ordinal))
+            .ToList();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(exDateLines, Has.Count.EqualTo(expectedLines));
+            Assert.That(exDateLines, Has.None.EqualTo("EXDATE:"));
+        }
+    }
+
     [TestCase("ORGANIZER;CN=\"Luis Sanchez\":luis.sanchez@example.com", "ORGANIZER")]
     [TestCase("CREATED:00001231T000000Z", "CREATED")]
     [TestCase("LAST-MODIFIED:1234", "LAST-MODIFIED")]

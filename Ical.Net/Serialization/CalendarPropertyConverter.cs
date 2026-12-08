@@ -129,7 +129,7 @@ public abstract class CalendarPropertyConverter
     internal void WriteProperty(CalendarWriter writer, ICalendarProperty property)
     {
         // A property whose values are all missing or empty lists has no content line: "NAME" alone cannot be read back.
-        if (property.Values.All(static value => value is null || (value is not string && value is System.Collections.IEnumerable items && !items.Cast<object>().Any())))
+        if (property.Values.All(IsEmptyValue))
         {
             return;
         }
@@ -144,7 +144,7 @@ public abstract class CalendarPropertyConverter
             // Write multiple values as separate properties
             foreach (var singleValue in property.Values)
             {
-                if (singleValue is not null)
+                if (singleValue is not null && !IsEmptyValue(singleValue))
                 {
                     WritePropertyLine(writer, property, singleValue);
                 }
@@ -156,6 +156,9 @@ public abstract class CalendarPropertyConverter
             WritePropertyLine(writer, property, propertyValue);
         }
     }
+
+    private static bool IsEmptyValue(object? value)
+        => value is null || (value is not string && value is IEnumerable items && !items.Cast<object>().Any());
 
     private void WritePropertyLine(
         CalendarWriter writer,
